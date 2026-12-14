@@ -6,7 +6,7 @@ A Jupyter notebook for planning laser processing with **f-θ scan lenses**. It c
 - the beam diameter at any axial offset from focus or at any working distance,
 - the inverse case: where to place the workpiece to get a target spot size, including stage-knob turns and a check against the stage's travel limits,
 - a caustic (beam envelope) plot around focus,
-- process metrics: peak irradiance, dwell time, line energy, keyhole number *Ke*, Peclet number *Pe_r₀*, dimensionless energy density *E\**, and a lumped temperature-rise estimate,
+- process metrics: peak irradiance, dwell time, line energy, and a per-section table of keyhole number *Ke*, Peclet number *Pe_r₀*, dimensionless energy density *E\** and a lumped temperature-rise estimate,
 - a reference table of defocus distances for 2–200 % diameter growth.
 
 The derivations, assumptions and sources for the optics are in [`Laser_Equations.pdf`](Laser_Equations.pdf) (M. Hassan, 2026). Equation numbers below match that document.
@@ -89,7 +89,7 @@ All inputs are set in **Section 2** unless noted otherwise.
 | `platform_reading_bare_focus_mm` | mm | **Section 2:** the linear-scale reading with the focusing stick standing on the **bare** platform, which is the focus reading for a zero-thickness sample (55 to 57 mm on the lab stage). The stick encodes the working distance, so this single number carries the optics. Re-measure after any change of lens or lens head height. |
 | `sample_thickness_mm` | mm | **Section 2:** thickness of the sample sitting on the platform. The sample top surface is one thickness closer to the lens than the platform surface, so the platform must sit one thickness lower: platform reading at focus = `platform_reading_bare_focus_mm` - `sample_thickness_mm`. |
 | `platform_position_at_focus_mm` | mm | **Section 2:** optional. The platform reading taken after focusing this particular sample. When set, it overrides the value computed from the two inputs above. |
-| `eta`, `rho`, `Cp`, `k`, `T_liquidus`, `T_initial`, `mass_kg`, `dt_s` | SI | **Section 7:** absorptivity and material properties. Defaults are the 316L values of the supplementary material's Section 1, evaluated at the melting point, each cited inline in the cell. |
+| `eta`, `rho`, `Cp`, `k`, `T_liquidus`, `T_initial`, `mass_kg`, `dt_s`, `include_focus` | SI, – | **Section 7:** absorptivity and material properties, and whether to tabulate the focal spot as a baseline row. Defaults are the 316L values of the supplementary material's Section 1, evaluated at the melting point, each cited inline in the cell. |
 
 **Sign convention:** Δz > 0 means the workpiece is moved **further from the lens**, i.e. below focus. So `WD + Δz` is below focus and `WD − Δz` is above focus.
 
@@ -106,7 +106,7 @@ All inputs are set in **Section 2** unless noted otherwise.
 | 4 | Beam size at a given position | *d(z)* for a given Δz, WD **or** knob setting, growth vs. focus, peak irradiance, the equivalent knob setting with a warning when Δz is not a whole number of increments, and the stage travel check. |
 | 5 | Where to place the sample | \|Δz\| for a target diameter, both valid WD positions, knob rotations and increments, the platform reading at focus, the travel left in each direction, and an out-of-bounds warning when a setting exceeds it. |
 | 6 | Caustic plot | Beam radius vs. Δz, with a secondary WD axis and the Section 4 and Section 5 positions marked on the envelope. |
-| 7 | Keyhole number, Peclet number, energy density, ΔT | *Ke*, *Pe_r₀*, *E\**, lumped ΔT and a regime indication. Uses `target_diameter_um` from **Section 5**, so run Section 5 first. |
+| 7 | Process metrics by section | *Ke*, *Pe_r₀* and *E\** tabulated one row per source (focus, Section 4, Section 5 target, Section 5 dialled), each with its regime, plus the lumped ΔT once. Rows appear for whichever of Sections 4 and 5 you have run. |
 | 8 | Reference table | \|Δz\|, diameter and WD for 2, 10, 15, 30, 50, 100 and 200 % growth. |
 
 ### Example (defaults)
@@ -228,6 +228,8 @@ Ke = \frac{\eta P}{(T_l - T_0)\,\pi\rho C_p\sqrt{\alpha\,v\,r_0^3}}
 ```math
 Pe_{r_0} = \frac{v\,r_0}{\alpha}
 ```
+
+*Ke*, *Pe_r₀* and *E\** all scale with the beam diameter, so the Section 4 position and the Section 5 position give different values. Section 7 tabulates one row per source rather than picking one, and distinguishes the Section 5 **target** diameter from the **dialled** diameter the knob can actually reach.
 
 **Dimensionless energy density:**
 
