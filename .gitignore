@@ -1,0 +1,10 @@
+# macOS Finder metadata
+.DS_Store
+
+# Python virtual environment (see README: python -m venv .venv)
+.venv/
+
+# Jupyter autosaves and Python bytecode
+.ipynb_checkpoints/
+__pycache__/
+*.pyc

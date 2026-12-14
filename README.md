@@ -6,7 +6,7 @@ A Jupyter notebook for planning laser processing with **f-θ scan lenses**. It c
 - the beam diameter at any axial offset from focus or at any working distance,
 - the inverse case: where to place the workpiece to get a target spot size,
 - a caustic (beam envelope) plot around focus,
-- process metrics: peak irradiance, dwell time, line energy, keyhole number *Ke*, dimensionless energy density *E\**, and a lumped temperature-rise estimate,
+- process metrics: peak irradiance, dwell time, line energy, and a per-section table of keyhole number *Ke*, Peclet number *Pe_r₀*, dimensionless energy density *E\** and a lumped temperature-rise estimate,
 - a reference table of defocus distances for 2–200 % diameter growth.
 
 The derivations, assumptions and sources for the optics are in [`Laser_Equations.pdf`](Laser_Equations.pdf) (M. Hassan, 2026). Equation numbers below match that document.
@@ -78,7 +78,8 @@ All inputs are set in **Section 2** unless noted otherwise.
 | `scan_speed_mm_s` | mm/s | Scan speed *v* (0 = stationary). |
 | `dz_mm` / `WD_mm` | mm | **Section 4:** set exactly one. |
 | `target_diameter_um` | µm | **Section 5:** desired spot size (`None` or `'focus'` = focal spot). |
-| `eta`, `rho`, `Cp`, `k`, `T_liquidus`, `T_initial`, `mass_kg`, `dt_s` | SI | **Section 7:** absorptivity and material properties. Defaults are for 316L stainless steel. |
+| `z_span_zR` | – | **Section 6:** half-width of the caustic plot in Rayleigh ranges. Raise it to elongate the view, lower it to truncate. `mark_section4` and `mark_section5` turn the two position markers on or off. |
+| `eta`, `rho`, `Cp`, `k`, `T_liquidus`, `T_initial`, `mass_kg`, `dt_s`, `include_focus` | SI, – | **Section 7:** absorptivity and material properties, and whether to tabulate the focal spot as a baseline row. Defaults are for 316L stainless steel, evaluated at the melting point, each cited inline in the cell. |
 
 **Sign convention:** Δz > 0 means the workpiece is moved **further from the lens**, i.e. below focus. So `WD + Δz` is below focus and `WD − Δz` is above focus.
 
@@ -92,8 +93,8 @@ All inputs are set in **Section 2** unless noted otherwise.
 | 3 | Focused spot and Rayleigh range | *d₀*, *w₀*, *z_R*, depth of focus 2*z_R*, peak irradiance, dwell time, line energy. |
 | 4 | Beam size at a given position | *d(z)* for a given Δz **or** WD, growth vs. focus, peak irradiance. |
 | 5 | Where to place the sample | \|Δz\| for a target diameter, both valid WD positions. |
-| 6 | Caustic plot | Beam radius vs. Δz, with a secondary WD axis. |
-| 7 | Keyhole number, energy density, ΔT | *Ke*, *E\**, lumped ΔT and a regime indication. Uses `target_diameter_um` from **Section 5**, so run Section 5 first. |
+| 6 | Caustic plot | Beam radius vs. Δz, with a secondary WD axis and the Section 4 and Section 5 positions marked on the envelope. |
+| 7 | Process metrics by section | *Ke*, *Pe_r₀* and *E\** tabulated one row per source (focus, Section 4, Section 5), each with its regime, plus the lumped ΔT once. Rows appear for whichever of Sections 4 and 5 you have run. |
 | 8 | Reference table | \|Δz\|, diameter and WD for 2, 10, 15, 30, 50, 100 and 200 % growth. |
 
 ### Example (defaults)
@@ -210,6 +211,14 @@ t_\text{dwell} = \frac{d}{v}, \qquad E_\ell = \frac{P}{v}
 Ke = \frac{\eta P}{(T_l - T_0)\,\pi\rho C_p\sqrt{\alpha\,v\,r_0^3}}
 ```
 
+**Peclet number (pre-test estimate).** The ratio of advective to diffusive heat transport. A Peclet number is usually quoted against a measured characteristic length, such as a melt-pool or keyhole depth, which is only known after the experiment. Section 7 uses the beam radius *r₀* instead, so the number can be evaluated beforehand, and reports it as *Pe_r₀* to keep the two apart:
+
+```math
+Pe_{r_0} = \frac{v\,r_0}{\alpha}
+```
+
+*Ke*, *Pe_r₀* and *E\** all scale with the beam diameter, so the Section 4 position and the Section 5 position give different values. Section 7 tabulates one row per source rather than picking one.
+
 **Dimensionless energy density:**
 
 ```math
@@ -236,7 +245,8 @@ E^* = \frac{\eta P}{\rho C_p (T_l - T_0)\,v\,d^2}
 - **Section 7 is a screening tool, not a process model.**
   - The regime bands (*Ke* < 1, 1–10, > 10; *E\** < 1, 1–10, > 10) are heuristics. Calibrate them against your own experiments.
   - The ΔT value depends directly on the arbitrary `mass_kg` and `dt_s`; a physically consistent choice for Δt is the dwell time *d/v*.
-  - The default 316L properties are room-temperature values, and the absorptivity *η* depends on wavelength, surface finish and process.
+  - The default 316L properties are evaluated **at the melting point**, following the assumption in Gan et al. (2021), not at room temperature. The absorptivity *η* still depends on wavelength, surface finish and process.
+  - *T_l* = 1673 K is the liquidus used with this *Ke* formulation. Other references put the 316L liquidus nearer 1708 K, usually alongside temperature-dependent *k* and *C_p*. *Ke* values are only comparable between studies that assume the same *T_l*, so change it deliberately.
 - **Note on the example in the PDF:** the PDF example (§8) uses WD = 192 mm, while the notebook default is 193 mm. Set `working_distance_mm` to the value for your lens.
 
 ## References
@@ -250,6 +260,9 @@ E^* = \frac{\eta P}{\rho C_p (T_l - T_0)\,v\,d^2}
 7. Z. B. Harris et al., "Design and characterization of telecentric f-θ scanning lenses for broadband terahertz frequency systems," *AIP Advances* 10, 125313, 2020.
 8. Z. Gan et al., "Universal scaling laws of keyhole stability and porosity in 3D printing of metals," *Nature Communications* 12, 2379, 2021.
 9. ISO 11146-1:2021, *Lasers and laser-related equipment — Test methods for laser beam widths, divergence angles and beam propagation ratios.*
+10. J. Ye et al., "Energy Coupling Mechanisms and Scaling Behavior Associated with Laser Powder Bed Fusion Additive Manufacturing," *Advanced Engineering Materials* 21(7), 1900185, 2019. (absorptivity *η*)
+11. B. Liu, G. Fang and L. Lei, "An analytical model for rapid predicting molten pool geometry of selective laser melting (SLM)," *Applied Mathematical Modelling* 92, 505–524, 2021. (*T_l*, *C_p*, *k*)
+12. Y. Miyata, M. Okugawa, Y. Koizumi and T. Nakano, "Inverse Columnar-Equiaxed Transition (CET) in 304 and 316L Stainless Steels Melt by Electron Beam for Additive Manufacturing (AM)," *Crystals* 11(8), 856, 2021. (density *ρ*)
 
 ## License
 
