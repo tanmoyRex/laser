@@ -4,14 +4,14 @@ A Jupyter notebook for planning laser processing with **f-θ scan lenses**. It c
 
 - the focused spot diameter and Rayleigh range (depth of focus),
 - the beam diameter at any axial offset from focus or at any working distance,
-- the inverse case: where to place the workpiece to get a target spot size, including stage-knob turns,
+- the inverse case: where to place the workpiece to get a target spot size, including stage-knob turns and a check against the stage's travel limits,
 - a caustic (beam envelope) plot around focus,
-- process metrics: peak irradiance, dwell time, line energy, keyhole number *Ke*, dimensionless energy density *E\**, and a lumped temperature-rise estimate,
+- process metrics: peak irradiance, dwell time, line energy, keyhole number *Ke*, Peclet number *Pe_r₀*, dimensionless energy density *E\**, and a lumped temperature-rise estimate,
 - a reference table of defocus distances for 2–200 % diameter growth.
 
 The derivations, assumptions and sources for the optics are in [`Laser_Equations.pdf`](Laser_Equations.pdf) (M. Hassan, 2026). Equation numbers below match that document.
 
-> **M3PL lab edition.** This branch (`m3pl-lab`) is the version used in the [Multiscale Metal Manufacturing Processes Lab (M3PL)](https://m3pl.me.wisc.edu/) at the University of Wisconsin–Madison. In addition to the public version on `main`, Section 5 converts the required defocus into **Z-stage knob settings** for the lab's stage (0.127 mm per increment, 25 increments per rotation). If you use a different stage, change those two values or use the `main` branch.
+> **M3PL lab edition.** This branch (`m3pl-lab`) is the version used in the [Multiscale Metal Manufacturing Processes Lab (M3PL)](https://m3pl.me.wisc.edu/) at the University of Wisconsin–Madison. In addition to the public version on `main`, Sections 4 and 5 work in **Z-stage knob settings** for the lab's stage (0.127 mm per increment, 25 increments per rotation), set in Section 2: Section 5 converts a target diameter into knob turns, Section 4 accepts a knob setting directly or converts an axial offset into one, and both check the resulting platform position against the stage's 0 to 100 mm travel and warn when the knob would run past its end. If you use a different stage, change those values or use the `main` branch.
 
 ---
 
@@ -54,7 +54,7 @@ jupyter notebook Laser_Beam_Calculator.ipynb
 ```
 
 1. Run **Section 1** (imports) and the **helper-functions** cell once.
-2. Enter your laser, lens and process parameters in **Section 2**, then run it.
+2. Enter your laser, lens, process and Z-stage parameters in **Section 2**, then run it. Sections 4, 5 and 6 all read the stage settings from there.
 3. Run whichever of **Sections 3–8** answers your question. After changing Section 2, re-run it before re-running any later section.
 
 To run every cell without opening the notebook (useful as a smoke test or in CI):
@@ -80,12 +80,20 @@ All inputs are set in **Section 2** unless noted otherwise.
 | `power_W` | W | Average laser power *P*. |
 | `frequency_Hz` | Hz | Pulse repetition rate (0 = CW). Reserved; not used in any calculation yet. |
 | `scan_speed_mm_s` | mm/s | Scan speed *v* (0 = stationary). |
-| `dz_mm` / `WD_mm` | mm | **Section 4:** set exactly one. |
+| `dz_mm` / `WD_mm` / `knob_rotations` + `knob_increments` | mm, – | **Section 4:** set exactly ONE of the three. A knob setting is counted from the focal plane, with `knob_side` = `'above'` (toward the lens) or `'below'` (away from it). |
+| `z_span_zR` | – | **Section 6:** half-width of the caustic plot in Rayleigh ranges. Raise it to elongate the view, lower it to truncate. `mark_section4` and `mark_section5` turn the two position markers on or off. |
 | `target_diameter_um` | µm | **Section 5:** desired spot size (`None` or `'focus'` = focal spot). |
-| `minimum_increment_of_knob_mm`, `increments_per_rotation` | mm, – | **Section 5:** Z-stage knob resolution (default 0.127 mm × 25 = 3.175 mm per rotation). Converts Δz into whole knob rotations + increments and shows the diameter each nearby setting actually gives. |
-| `eta`, `rho`, `Cp`, `k`, `T_liquidus`, `T_initial`, `mass_kg`, `dt_s` | SI | **Section 7:** absorptivity and material properties. Defaults are for 316L stainless steel. |
+| `minimum_increment_of_knob_mm`, `increments_per_rotation` | mm, – | **Section 2:** Z-stage knob resolution (default 0.127 mm × 25 = 3.175 mm per rotation). Converts Δz into whole knob rotations + increments and shows the diameter each nearby setting actually gives. |
+| `platform_travel_min_mm`, `platform_travel_max_mm` | mm | **Section 2:** Z-stage travel limits (lab stage: 0 to 100 mm). A larger reading means the platform is closer to the lens. |
+| `travel_safety_margin_mm` | mm | **Section 2:** keeps this much clear of each hard stop. 0 checks against the limits exactly; 1.0 covers the spread in the stick reading. |
+| `platform_reading_bare_focus_mm` | mm | **Section 2:** the linear-scale reading with the focusing stick standing on the **bare** platform, which is the focus reading for a zero-thickness sample (55 to 57 mm on the lab stage). The stick encodes the working distance, so this single number carries the optics. Re-measure after any change of lens or lens head height. |
+| `sample_thickness_mm` | mm | **Section 2:** thickness of the sample sitting on the platform. The sample top surface is one thickness closer to the lens than the platform surface, so the platform must sit one thickness lower: platform reading at focus = `platform_reading_bare_focus_mm` - `sample_thickness_mm`. |
+| `platform_position_at_focus_mm` | mm | **Section 2:** optional. The platform reading taken after focusing this particular sample. When set, it overrides the value computed from the two inputs above. |
+| `eta`, `rho`, `Cp`, `k`, `T_liquidus`, `T_initial`, `mass_kg`, `dt_s` | SI | **Section 7:** absorptivity and material properties. Defaults are the 316L values of the supplementary material's Section 1, evaluated at the melting point, each cited inline in the cell. |
 
 **Sign convention:** Δz > 0 means the workpiece is moved **further from the lens**, i.e. below focus. So `WD + Δz` is below focus and `WD − Δz` is above focus.
+
+**Z-stage convention (M3PL stage):** a larger platform reading means the platform is **closer to the lens**. Going ABOVE focus therefore increases the reading and going BELOW focus decreases it. The lens head and the platform move independently, so Section 5 does not model the lens-to-platform geometry at all. It bounds only the platform axis, starting from the stick-on-bare-platform reading and subtracting the sample thickness.
 
 ## Notebook sections
 
@@ -95,10 +103,10 @@ All inputs are set in **Section 2** unless noted otherwise.
 | 2 | Enter your laser | Input parameters. |
 | – | Helper functions | Spot size, Rayleigh range, forward/inverse propagation, peak irradiance. |
 | 3 | Focused spot and Rayleigh range | *d₀*, *w₀*, *z_R*, depth of focus 2*z_R*, peak irradiance, dwell time, line energy. |
-| 4 | Beam size at a given position | *d(z)* for a given Δz **or** WD, growth vs. focus, peak irradiance. |
-| 5 | Where to place the sample | \|Δz\| for a target diameter, both valid WD positions, knob rotations and increments. |
-| 6 | Caustic plot | Beam radius vs. Δz, with a secondary WD axis. |
-| 7 | Keyhole number, energy density, ΔT | *Ke*, *E\**, lumped ΔT and a regime indication. Uses `target_diameter_um` from **Section 5**, so run Section 5 first. |
+| 4 | Beam size at a given position | *d(z)* for a given Δz, WD **or** knob setting, growth vs. focus, peak irradiance, the equivalent knob setting with a warning when Δz is not a whole number of increments, and the stage travel check. |
+| 5 | Where to place the sample | \|Δz\| for a target diameter, both valid WD positions, knob rotations and increments, the platform reading at focus, the travel left in each direction, and an out-of-bounds warning when a setting exceeds it. |
+| 6 | Caustic plot | Beam radius vs. Δz, with a secondary WD axis and the Section 4 and Section 5 positions marked on the envelope. |
+| 7 | Keyhole number, Peclet number, energy density, ΔT | *Ke*, *Pe_r₀*, *E\**, lumped ΔT and a regime indication. Uses `target_diameter_um` from **Section 5**, so run Section 5 first. |
 | 8 | Reference table | \|Δz\|, diameter and WD for 2, 10, 15, 30, 50, 100 and 200 % growth. |
 
 ### Example (defaults)
@@ -215,6 +223,12 @@ t_\text{dwell} = \frac{d}{v}, \qquad E_\ell = \frac{P}{v}
 Ke = \frac{\eta P}{(T_l - T_0)\,\pi\rho C_p\sqrt{\alpha\,v\,r_0^3}}
 ```
 
+**Peclet number (pre-test estimate).** The ratio of advective to diffusive heat transport. The paper's Eq. 4 takes the length scale *L* to be the median initial keyhole depth, which is only known after the experiment. Section 7 uses the beam radius *r₀* instead, so the number can be evaluated beforehand, and reports it as *Pe_r₀*. It reproduces the `Pe_r0` column of the lab's scan-setup workbook:
+
+```math
+Pe_{r_0} = \frac{v\,r_0}{\alpha}
+```
+
 **Dimensionless energy density:**
 
 ```math
@@ -241,7 +255,8 @@ E^* = \frac{\eta P}{\rho C_p (T_l - T_0)\,v\,d^2}
 - **Section 7 is a screening tool, not a process model.**
   - The regime bands (*Ke* < 1, 1–10, > 10; *E\** < 1, 1–10, > 10) are heuristics. Calibrate them against your own experiments.
   - The ΔT value depends directly on the arbitrary `mass_kg` and `dt_s`; a physically consistent choice for Δt is the dwell time *d/v*.
-  - The default 316L properties are room-temperature values, and the absorptivity *η* depends on wavelength, surface finish and process.
+  - The default 316L properties are the values of the supplementary material's Section 1, evaluated **at the melting point** following the assumption in Gan et al. (2021), not room-temperature values. The absorptivity *η* still depends on wavelength, surface finish and process.
+  - **Two different liquidus temperatures appear in that work.** *Ke* and *Pe* use *T_l* = 1673 K from Section 1. The CFD model in the supplementary's Table 2 uses *T_solidus* = 1675 K and *T_liquidus* = 1708 K with temperature-dependent *k* and *C_p*. Setting `T_liquidus = 1708` here will not reproduce the published *Ke* values.
 - **Note on the example in the PDF:** the PDF example (§8) uses WD = 192 mm, while the notebook default is 193 mm. Set `working_distance_mm` to the value for your lens.
 
 ## References
@@ -255,6 +270,9 @@ E^* = \frac{\eta P}{\rho C_p (T_l - T_0)\,v\,d^2}
 7. Z. B. Harris et al., "Design and characterization of telecentric f-θ scanning lenses for broadband terahertz frequency systems," *AIP Advances* 10, 125313, 2020.
 8. Z. Gan et al., "Universal scaling laws of keyhole stability and porosity in 3D printing of metals," *Nature Communications* 12, 2379, 2021.
 9. ISO 11146-1:2021, *Lasers and laser-related equipment — Test methods for laser beam widths, divergence angles and beam propagation ratios.*
+10. J. Ye et al., "Energy Coupling Mechanisms and Scaling Behavior Associated with Laser Powder Bed Fusion Additive Manufacturing," *Advanced Engineering Materials* 21(7), 1900185, 2019. (absorptivity *η*)
+11. B. Liu, G. Fang and L. Lei, "An analytical model for rapid predicting molten pool geometry of selective laser melting (SLM)," *Applied Mathematical Modelling* 92, 505–524, 2021. (*T_l*, *C_p*, *k*)
+12. Y. Miyata, M. Okugawa, Y. Koizumi and T. Nakano, "Inverse Columnar-Equiaxed Transition (CET) in 304 and 316L Stainless Steels Melt by Electron Beam for Additive Manufacturing (AM)," *Crystals* 11(8), 856, 2021. (density *ρ*)
 
 ## Author
 
